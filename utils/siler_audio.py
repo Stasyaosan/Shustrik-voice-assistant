@@ -20,9 +20,11 @@ class Silero:
         else:
             model_path = URLS['silero_model']
             self.model = torch.package.PackageImporter(model_path).load_pickle("tts_models", "model")
-
-    def silero_tts_basic(self, text, speaker='aidar'):
         self.model.to(self.device)
+
+    def silero_tts_basic(self, text, speaker='aidar', interrupt_event=None):
+        if interrupt_event and interrupt_event.is_set():
+            return
 
         self.sample_rate = 48000
         audio = self.model.apply_tts(
@@ -32,6 +34,10 @@ class Silero:
             put_accent=True,
             put_yo=True
         )
+
+        if interrupt_event and interrupt_event.is_set():
+            return
+
 
         sd.play(audio, self.sample_rate)
         sd.wait()

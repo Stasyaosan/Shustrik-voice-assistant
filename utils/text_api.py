@@ -12,6 +12,4 @@ def text_post(text, side):
         print("Статус-код ответа:", response.status_code)
         print("Ответ сервера:", response.json())
     except requests.exceptions.ConnectionError:
-        print(
-            "Ошибка: Не удалось подключиться. Убедитесь, что Flask-сервер запущен!"
-        )
+        pass

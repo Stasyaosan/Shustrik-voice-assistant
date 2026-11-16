@@ -1,6 +1,5 @@
 import webbrowser
 from sentence_transformers import util
-from googletrans import Translator
 from utils.models import model_sentence_transformers
 from urls.config import URLS
 import json
@@ -9,7 +8,6 @@ import json
 
 class LinkSearcher:
     def __init__(self):
-        self.translator = Translator()
         self.model = model_sentence_transformers
 
         links = {}
@@ -24,8 +22,7 @@ class LinkSearcher:
         self.links_embs = self.model.encode(self.link_names, convert_to_tensor=True)
 
     def search_l(self, query):
-        translated_query = self.translator.translate(query, dest='en').text
-        query_em = self.model.encode(translated_query, convert_to_tensor=True)
+        query_em = self.model.encode(query, convert_to_tensor=True)
 
         similarities = util.cos_sim(query_em, self.links_embs)[0]
 
@@ -59,14 +56,7 @@ class LinkSearcher:
             else:
                 webbrowser.open(link['url'])
 
-            try:
-                if any(ord(char) > 127 for char in link['name']):
-                    display_name = link['name']
-                else:
-                    translated = self.translator.translate(link['name'], dest='ru')
-                    display_name = translated.text
-            except:
-                display_name = link['name']
+            display_name = link['name']
 
             print(f'Открыто в браузере: {display_name} (сходство: {link["similarity"]:.3f})')
             return f'Открыто: {display_name}'

@@ -23,6 +23,9 @@ from commands.open_link import LinkSearcher
 
 # from commands.schedule_by_day import schedule_subject
 
+import lmstudio as lms
+from lm_studio.lm_studio import lm_res
+
 
 from commands.weather import get_weather
 from colorama import init, Fore, Back, Style
@@ -39,6 +42,10 @@ except:
 
 class Voice:
     def __init__(self):
+        try:
+            self.model = lms.llm()
+        except:
+            pass
         self.model_transformers = model_sentence_transformers
         self.is_listening = False
         # self.ps = ProgramSearcher()
@@ -99,9 +106,6 @@ class Voice:
             args = self.delete_commands(command, intent)
 
         try:
-            if qr.get_intent(command):
-                self.q.clear()
-
             if qr.get_intent(command) == 'greeting':
                 self.speak("Привет! Рад вас слышать!")
 
@@ -141,7 +145,9 @@ class Voice:
                 print(city)
                 self.speak(f'Город изменён на {city}')
             else:
-                self.speak("Пока не понимаю эту команду.")
+                # self.speak("Пока не понимаю эту команду.")
+                self.speak(str(lm_res(command, self.model)))
+
         except Exception as e:
             print(e)
 

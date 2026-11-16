@@ -1,6 +1,6 @@
 import threading
 import queue
-from .siler_audio import Silero
+import sounddevice as sd
 
 
 class SpeakThread:
@@ -8,50 +8,75 @@ class SpeakThread:
         self.queue = queue.Queue()
         self.running = False
         self.worker = None
-        self.stop_flag = object()
-        self.cancel_flag = object()
-        self.current_speaking = False
-        self.audio_silero = Silero()
+        self.current_event = None
+        self.lock = threading.Lock()
 
     def start(self):
-
         if self.running:
             return
+
         self.running = True
-        self.worker = threading.Thread(target=self.process_queue, daemon=True)
+        self.worker = threading.Thread(
+            target=self.process_queue,
+            daemon=True
+        )
         self.worker.start()
-        print('Очередь запущена')
+        print("Очередь запущена")
 
     def add(self, func, *args):
         if not self.running:
-            raise RuntimeError('Очередь не запущена')
-        task = (func, args)
-        self.queue.put(task)
+            raise RuntimeError("Очередь не запущена")
+
+        with self.lock:
+            # Прерываем предыдущую задачу
+            if self.current_event:
+                self.current_event.set()
+
+            sd.stop()
+            self.clear()
+
+            # Отдельный сигнал отмены для новой задачи
+            event = threading.Event()
+            self.current_event = event
+
+            self.queue.put((func, args, event))
 
     def process_queue(self):
-
         while self.running:
             try:
                 task = self.queue.get(timeout=0.5)
-                if task is self.stop_flag:
+
+                try:
+                    func, args, event = task
+
+                    if not event.is_set():
+                        func(*args, interrupt_event=event)
+
+                finally:
                     self.queue.task_done()
-                    break
 
-                func, args = task
-
-                func(*args)
-                self.queue.task_done()
             except queue.Empty:
                 continue
             except Exception as e:
-                print(f'Error {e}')
+                print(f"Error: {e}")
+
+    def clear(self):
+        while True:
+            try:
+                self.queue.get_nowait()
+                self.queue.task_done()
+            except queue.Empty:
+                break
 
     def stop(self):
         if not self.running:
             return
 
-        self.running = False
-        self.clear()
+        with self.lock:
+            self.running = False
 
-    def clear(self):
-        self.queue.queue.clear()
+            if self.current_event:
+                self.current_event.set()
+
+            sd.stop()
+            self.clear()
