@@ -19,15 +19,12 @@ from utils.text_api import text_post
 
 from commands.wikipedia_api import Wiki
 from commands.open_link import LinkSearcher
-
-
-# from commands.schedule_by_day import schedule_subject
+from commands.weather import get_weather
+from commands.schedule_by_day import ScheduleSearcher
+from urls.config import URLS
 
 import lmstudio as lms
 from lm_studio.lm_studio import lm_res
-
-
-from commands.weather import get_weather
 from colorama import init, Fore, Back, Style
 
 init()
@@ -48,10 +45,10 @@ class Voice:
             pass
         self.model_transformers = model_sentence_transformers
         self.is_listening = False
-        # self.ps = ProgramSearcher()
         self.wiki = Wiki()
         self.q = SpeakThread()
         self.q.start()
+        self.schedule = ScheduleSearcher(URLS['url_csv_schedule'])
         self.morph = pymorphy3.MorphAnalyzer()
         with open('config.json', 'r', encoding='utf-8') as f:
             self.intents_keys = json.load(f)['intents'].keys()
@@ -116,11 +113,8 @@ class Voice:
                 a_m = num2words(m, lang='ru')
                 self.speak(f"Сейчас {a_h} {a_m}")
 
-            # elif qr.get_intent(command) == 'schedule_by_day':
-            #     try:
-            #         # schedule_subject(command, self.speak)
-            #     except:
-            #         pass
+            elif qr.get_intent(command) == 'schedule_by_day':
+                self.speak(self.schedule.search_schedule(command))
 
             elif qr.get_intent(command) == 'weather':
                 parser_weather()

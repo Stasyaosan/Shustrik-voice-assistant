@@ -1,118 +1,132 @@
-try:
-    from datetime import datetime
-    from num2words import num2words
-    from parsers.parser_csv import get_schedule
-    from utils.models import model_sentence_transformers
-    from sentence_transformers import util
+import pandas as pd
+from datetime import datetime, timedelta
+from sentence_transformers import util
+from utils.models import model_sentence_transformers
+from urls.config import URLS
+from num2words import num2words
+import re
 
+class ScheduleSearcher:
+    def __init__(self, csv_path="schedule.csv"):
+        self.model = model_sentence_transformers
+        self.csv_path = csv_path
 
-    def schedule_speak(speak, d, count=0, m=False):
+        self.day_patterns = {
+            "Понедельник": ["понедельник", "в понедельник", "на понедельник", "пн"],
+            "Вторник": ["вторник", "во вторник", "на вторник", "вт"],
+            "Среда": ["среда", "в среду", "на среду", "ср"],
+            "Четверг": ["четверг", "в четверг", "на четверг", "чт"],
+            "Пятница": ["пятница", "в пятницу", "на пятницу", "пт"],
+            "Суббота": ["суббота", "в субботу", "на субботу", "сб"],
+            "Воскресенье": ["воскресенье", "в воскресенье", "на воскресенье", "вс"],
+            "TODAY": ["сегодня", "на сегодня", "какие сегодня уроки", "текущий день"],
+            "TOMORROW": ["завтра", "на завтра", "что завтра задали", "следующий день"],
+            "AFTER_TOMORROW": ["послезавтра", "на послезавтра", "через день"],
+            'NOW': ["сейчас", "ближайший урок", "текущий урок"]
+        }
+
+        self.weekdays_list = [
+            "Понедельник", "Вторник", "Среда", "Четверг",
+            "Пятница", "Суббота", "Воскресенье"
+        ]
+
+        # Собираем плоский список фраз и маппинг обратно к ключу дня
+        self.phrases = []
+        self.phrase_to_key = []
+
+        for key, examples in self.day_patterns.items():
+            for ex in examples:
+                self.phrases.append(ex)
+                self.phrase_to_key.append(key)
+
+        # Кодируем шаблоны один раз при инициализации
+        self.patterns_embs = self.model.encode(self.phrases, convert_to_tensor=True)
+
+    def _resolve_day_name(self, key: str) -> str:
+        """Превращает TODAY/TOMORROW в реальное название дня недели."""
         now = datetime.now()
-        day_today = now.weekday() + count
-        schedule = None
-        if day_today <= 4:
-            day_ = list(d.items())[day_today]
-            schedule = day_
-        if schedule:
-            schedule = get_schedule(schedule[1], m)
-            for index_n, data_schedule in schedule.items():
-                time = data_schedule[0].split(':')
-                speak(f'Расписание на время {num2words(time[0], lang='ru')} {num2words(time[1], lang='ru')}')
-                if str(data_schedule[2][:-1]).isdigit():
-                    speak(
-                        f'Предмет: {data_schedule[1]}, Учитель: {data_schedule[3]}, '
-                        f'Кабинет: {num2words(int(data_schedule[2][:-1]), lang='ru')} {data_schedule[2][-1]}')
-                else:
-                    speak(f'Предмет: {data_schedule[1]}, Учитель: {data_schedule[3]}')
+        if key == "TODAY":
+            return self.weekdays_list[now.weekday()]
+        elif key == "TOMORROW":
+            return self.weekdays_list[(now + timedelta(days=1)).weekday()]
+        elif key == "AFTER_TOMORROW":
+            return self.weekdays_list[(now + timedelta(days=2)).weekday()]
+        return key
 
+    def _time_to_words(self, time_str: str) -> str:
+        """Разбивает время по ':' и переводит числа в слова."""
+        parts = str(time_str).strip().split(":")
+        if len(parts) == 2:
+            print(parts)
+            hours, minutes = int(parts[0]), int(parts[1][:2])
+            hours_text = num2words(hours, lang="ru")
+            minutes_text = num2words(minutes, lang="ru")
+            return f"{hours_text} {minutes_text}"
+        return str(time_str)
 
-    def schedule_by_day(command, speak):
-        d = {
-            'понедельник': 'пн',
-            'вторник': 'вт',
-            'среда': 'ср',
-            'четверг': 'чт',
-            'пятница': 'пт',
-        }
-        day = None
-        for day_of_week, sr_day_of_week in d.items():
-            if day_of_week.lower() in command.lower():
-                day = sr_day_of_week
-        if day:
-            schedule = get_schedule(day)
-            for index_n, data_schedule in schedule.items():
-                time = data_schedule[0].split(':')
-                speak(f'Расписание на время {num2words(time[0], lang='ru')} {num2words(time[1], lang='ru')}')
-                speak(f'Предмет: {data_schedule[1]}')
-            if schedule:
-                pass
-            else:
-                pass
-        else:
-            if 'сегодня' in command:
-                schedule_speak(speak, d)
-            elif 'сейчас' in command:
-                schedule_speak(speak, d, m=True)
-            elif 'завтра' in command:
-                schedule_speak(speak, d, 1)
+    def search_schedule(self, query: str) -> str:
+        query_em = self.model.encode(query.lower(), convert_to_tensor=True)
+        similarities = util.cos_sim(query_em, self.patterns_embs)[0]
 
+        best_idx = similarities.argmax().item()
+        best_score = similarities[best_idx].item()
 
-    def schedule_subject(query, speak):
-        d = {
-            'понедельник': 'пн',
-            'вторник': 'вт',
-            'среда': 'ср',
-            'четверг': 'чт',
-            'пятница': 'пт',
-        }
-        model = model_sentence_transformers
-        query_em = model.encode(query, convert_to_tensor=True)
+        if best_score < 0.5:
+            return "Не удалось определить день недели в запросе."
 
-        day_of_week = ['Понедельник', 'Вторник', 'Среда', "Четверг", "Пятница"]
-        program_embs = model.encode(day_of_week, convert_to_tensor=True)
+        matched_key = self.phrase_to_key[best_idx]
+        target_day = self._resolve_day_name(matched_key)
 
-        s = util.cos_sim(query_em, program_embs)[0]
+        return self._get_lessons_from_csv(target_day)
 
-        res = []
-        for idx, i in enumerate(s):
-            if i.item() >= 0.5:
-                res.append({
-                    'index': idx,
-                    'k': i.item(),
-                    'name': day_of_week[idx]
-                })
-        if res:
-            res = sorted(res, key=lambda m: m['k'])[-1]['name']
-            day_of_week_ = d[res.lower()]
-            day_of_week_full = res.lower()
-            schedule = get_schedule(day_of_week_)
-            subjects = []
-            for i, data in schedule.items():
-                subjects.append(data[1])
-            program_embs = model.encode(subjects, convert_to_tensor=True)
-            s = util.cos_sim(query_em, program_embs)[0]
-            res = []
-            for idx, i in enumerate(s):
-                if i.item() >= 0.5:
-                    res.append({
-                        'index': idx,
-                        'k': i.item(),
-                        'name': subjects[idx]
-                    })
-            if res:
-                res = sorted(res, key=lambda m: m['k'])[-1]['name']
-                subject = res
-                subject_current = []
-                for i, data in schedule.items():
-                    if data[1] == subject:
-                        subject_current.append(data)
-                for i in subject_current:
-                    time = i[0].split(':')
-                    speak(f'{i[1]} в {num2words(time[0], lang='ru')} {num2words(time[1], lang='ru')}')
-                    speak(f'Преподаватель: {i[3]}')
-            else:
-                schedule_by_day(query, speak)
-        else:
-            speak('Расписание не найдено')
-except:
-    pass
+    def _get_lessons_from_csv(self, target_day: str) -> str:
+        try:
+            df = pd.read_csv(self.csv_path)
+        except FileNotFoundError:
+            return "Файл расписания пока не создан."
+
+        # Сопоставление без учета регистра и пробелов
+        day_lessons = df[df["day"].str.strip().str.lower() == target_day.lower()]
+
+        if day_lessons.empty:
+            return f"На {target_day} уроков нет."
+
+        lines = [f"Расписание на {target_day}:\n"]
+        for _, row in day_lessons.iterrows():
+            spoken_time = self._time_to_words(row["time"])
+            line = f"В {spoken_time} — {row['subject']} ({row['teacher']})"
+            line = re.sub(r'[А-ЯЁ]\.[А-ЯЁ]\.', '', line)
+            lines.append(line)
+
+        return "\n".join(lines)
+
+    def get_lessons_from_csv(self, target_day: str) -> dict:
+        try:
+            df = pd.read_csv(self.csv_path)
+        except FileNotFoundError:
+            return {}
+
+        day_lessons = df[df["day"].str.strip().str.lower() == target_day.lower()]
+
+        if day_lessons.empty:
+            return {}
+
+        s = {}
+        for _, row in day_lessons.iterrows():
+            s[row["time"].split()[0]] = row['subject']
+        return s
+
+    def get_schedule_row(self, day_off_week, now_time):
+        res = self.get_lessons_from_csv(day_off_week)
+        target_min = self.to_minutes(now_time)
+        closest_time = min(res.keys(), key=lambda t: abs(self.to_minutes(t) - target_min))
+        if str(closest_time) in res:
+            return res[str(closest_time)]
+        return ''
+
+    def to_minutes(self, time_str):
+        h, m = map(int, time_str.split(':'))
+        return h * 60 + m
+
+sc = ScheduleSearcher(URLS['url_csv_schedule'])
+print(sc.get_schedule_row('пятница', '9:00'))
