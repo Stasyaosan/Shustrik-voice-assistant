@@ -19,8 +19,8 @@ class ScheduleSearcher:
             "Пятница": ["пятница", "в пятницу", "на пятницу", "пт"],
             "Суббота": ["суббота", "в субботу", "на субботу", "сб"],
             "Воскресенье": ["воскресенье", "в воскресенье", "на воскресенье", "вс"],
-            "TODAY": ["сегодня", "на сегодня", "какие сегодня уроки", "текущий день"],
-            "TOMORROW": ["завтра", "на завтра", "что завтра задали", "следующий день"],
+            "TODAY": ["сегодня", "на сегодня"],
+            "TOMORROW": ["завтра", "на завтра", "следующий день"],
             "AFTER_TOMORROW": ["послезавтра", "на послезавтра", "через день"],
             'NOW': ["сейчас", "ближайший урок", "текущий урок"]
         }
@@ -51,13 +51,14 @@ class ScheduleSearcher:
             return self.weekdays_list[(now + timedelta(days=1)).weekday()]
         elif key == "AFTER_TOMORROW":
             return self.weekdays_list[(now + timedelta(days=2)).weekday()]
+        elif key == "NOW":
+            return 'now'
         return key
 
     def _time_to_words(self, time_str: str) -> str:
         """Разбивает время по ':' и переводит числа в слова."""
         parts = str(time_str).strip().split(":")
         if len(parts) == 2:
-            print(parts)
             hours, minutes = int(parts[0]), int(parts[1][:2])
             hours_text = num2words(hours, lang="ru")
             minutes_text = num2words(minutes, lang="ru")
@@ -71,11 +72,15 @@ class ScheduleSearcher:
         best_idx = similarities.argmax().item()
         best_score = similarities[best_idx].item()
 
-        if best_score < 0.5:
+        if best_score < 0.45:
             return "Не удалось определить день недели в запросе."
 
         matched_key = self.phrase_to_key[best_idx]
         target_day = self._resolve_day_name(matched_key)
+        if target_day == 'now':
+            today_day = self.weekdays_list[datetime.now().weekday()]
+            current_time = datetime.now().strftime("%H:%M")
+            return f'Сейчас {self.get_schedule_row(today_day, current_time)}'
 
         return self._get_lessons_from_csv(target_day)
 
@@ -121,12 +126,9 @@ class ScheduleSearcher:
         target_min = self.to_minutes(now_time)
         closest_time = min(res.keys(), key=lambda t: abs(self.to_minutes(t) - target_min))
         if str(closest_time) in res:
-            return res[str(closest_time)]
+            return f'{res[str(closest_time)]} в {self._time_to_words(closest_time)}'
         return ''
 
     def to_minutes(self, time_str):
         h, m = map(int, time_str.split(':'))
         return h * 60 + m
-
-sc = ScheduleSearcher(URLS['url_csv_schedule'])
-print(sc.get_schedule_row('пятница', '9:00'))

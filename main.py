@@ -139,11 +139,12 @@ class Voice:
                 print(city)
                 self.speak(f'Город изменён на {city}')
             else:
-                # self.speak("Пока не понимаю эту команду.")
-                self.speak(str(lm_res(command, self.model)))
+                self.speak("Пока не понимаю эту команду.")
+                # self.speak(str(lm_res(command, self.model)))
 
         except Exception as e:
             print(e)
+
 
     def listening_loop(self):
         print("Цикл прослушивания запущен")
