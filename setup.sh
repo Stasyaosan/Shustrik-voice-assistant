@@ -12,7 +12,7 @@ set -e  # выход при ошибке
 PYTHON_VERSION="3.12"
 VENV_DIR=".venv"
 REQUIREMENTS="requirements.txt"
-MAIN_SCRIPT="main.py"
+MAIN_SCRIPT="start.py"
 
 # --- Общая папка моделей ---
 MODELS_DIR="utils/models"

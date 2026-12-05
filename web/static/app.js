@@ -20,9 +20,10 @@ socket.onmessage = function (event) {
   if (data.length === 1) {
     if (data[0].mode === "message") {
       if (emptyState) emptyState.remove();
-      const bubble = document.createElement("div");
+      const bubble = document.createElement("div");;
+      
       bubble.className =
-        "bubble " + (data[0].class === "left" ? "bubble-left" : "bubble-right");
+        "bubble " + (data[0].side === "left" ? "bubble-left" : "bubble-right");
       bubble.innerText = data[0].text;
       chatDiv.appendChild(bubble);
       chatDiv.scrollTop = chatDiv.scrollHeight;

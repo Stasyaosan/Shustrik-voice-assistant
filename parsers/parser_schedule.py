@@ -1,3 +1,6 @@
+import threading
+
+import schedule
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.options import Options
@@ -8,11 +11,13 @@ import pandas as pd
 import time
 from dotenv import load_dotenv
 import os
+from datetime import datetime
 
 load_dotenv()
 link = os.getenv('SCHEDULE_LINK')
 clas = os.getenv('class')
 time_parse = int(os.getenv('PARSER_TIME'))
+parse_lock = threading.Lock()
 
 def parse_schedule():
     options = Options()
@@ -33,7 +38,7 @@ def parse_schedule():
         EC.presence_of_element_located((By.ID, "classSelect"))
     )
     wait.until(
-        EC.presence_of_element_located((By.XPATH, "//select[@id='classSelect']/option[normalize-space()='3г']"))
+        EC.presence_of_element_located((By.XPATH, f"//select[@id='classSelect']/option[normalize-space()='{clas}']"))
     )
 
     select = Select(class_select_el)
@@ -88,10 +93,33 @@ def parse_schedule():
     else:
         print("Уроки не найдены — CSV не создан")
 
-while True:
+def run_threaded_job():
+    def worker():
+        if not parse_lock.acquire(blocking=False):
+            print(f"[{datetime.now().strftime('%H:%M:%S')}] Предыдущий парсинг ещё идёт, пропуск.")
+            return
         try:
             parse_schedule()
-            print(1)
         except Exception as e:
-            print(f"Ошибка при парсинге: {e}")
-        time.sleep(time_parse)
+            print(f"[{datetime.now().strftime('%H:%M:%S')}] Ошибка при парсинге: {e}")
+        finally:
+            parse_lock.release()
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+
+
+if __name__ == "__main__":
+    print(f"Планировщик запущен. Интервал: {time_parse} сек.")
+
+    run_threaded_job()
+
+    schedule.every(time_parse).seconds.do(run_threaded_job)
+
+    try:
+        while True:
+            schedule.run_pending()
+            time.sleep(1)
+    except KeyboardInterrupt:
+        print("Остановка планировщика...")
+

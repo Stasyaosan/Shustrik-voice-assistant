@@ -23,26 +23,22 @@ from commands.weather import get_weather
 from commands.schedule_by_day import ScheduleSearcher
 from urls.config import URLS
 
-import lmstudio as lms
-from lm_studio.lm_studio import lm_res
+# import lmstudio as lms
+# from lm_studio.lm_studio import lm_res
 from colorama import init, Fore, Back, Style
 
 init()
 
-try:
-    audio_silero = Silero()
-    qr = Query()
+load_dotenv()
 
-    load_dotenv()
-except:
-    pass
 
 class Voice:
     def __init__(self):
-        try:
-            self.model = lms.llm()
-        except:
-            pass
+
+        # self.model = lms.llm()
+
+        self.audio_silero = Silero()
+        self.qr = Query()
         self.model_transformers = model_sentence_transformers
         self.is_listening = False
         self.wiki = Wiki()
@@ -58,7 +54,7 @@ class Voice:
     def speak(self, text):
         print(Fore.GREEN + Style.DIM + f"[speak] {text}" + Style.RESET_ALL)
         text_post(text, "left")
-        self.q.add(audio_silero.silero_tts_basic, text)
+        self.q.add(self.audio_silero.silero_tts_basic, text)
 
     def stop(self):
         print("[stop] Остановка...")
@@ -77,7 +73,7 @@ class Voice:
     def delete_commands(self, command, indent):
         command_worlds = command.split(" ")
         for i in range(len(command_worlds)):
-            if qr.get_intent(command_worlds[i]) == indent:
+            if self.qr.get_intent(command_worlds[i]) == indent:
                 command = command.replace(command_worlds[i], '')
         command = command.strip()
         return command
@@ -103,37 +99,37 @@ class Voice:
             args = self.delete_commands(command, intent)
 
         try:
-            if qr.get_intent(command) == 'greeting':
+            if self.qr.get_intent(command) == 'greeting':
                 self.speak("Привет! Рад вас слышать!")
 
-            elif qr.get_intent(command) == 'time':
+            elif self.qr.get_intent(command) == 'time':
                 h = datetime.now().strftime("%H")
                 m = datetime.now().strftime("%M")
                 a_h = num2words(h, lang='ru')
                 a_m = num2words(m, lang='ru')
                 self.speak(f"Сейчас {a_h} {a_m}")
 
-            elif qr.get_intent(command) == 'schedule_by_day':
+            elif self.qr.get_intent(command) == 'schedule_by_day':
                 self.speak(self.schedule.search_schedule(command))
 
-            elif qr.get_intent(command) == 'weather':
+            elif self.qr.get_intent(command) == 'weather':
                 parser_weather()
                 self.speak(get_weather(command, self.model_transformers))
 
-            elif qr.get_intent(command) == 'farewell':
-                self.speak("До свидания! Я заснул.")
-                self.is_listening = False
+            elif self.qr.get_intent(command) == 'farewell':
+                self.speak('Пока, выключаюсь.')
+                raise SystemExit
 
-            elif qr.get_intent(command) == 'open_link':
+            elif self.qr.get_intent(command) == 'open_link':
                 searcher = LinkSearcher()
                 result = searcher.search_l(command)
 
                 self.speak(f"Результат выполнения: {result}")
 
-            elif qr.get_intent(command) == 'wikipedia_search':
+            elif self.qr.get_intent(command) == 'wikipedia_search':
                 self.speak(self.wiki.search(args)['content'])
 
-            elif qr.get_intent(command) == 'change_city':
+            elif self.qr.get_intent(command) == 'change_city':
                 city = change_city(command)
                 print(command)
                 print(city)
@@ -151,23 +147,23 @@ class Voice:
         self.speak("Ассистент запущен.")
 
         while True:
-            # try:
-            if self.is_listening:
-                command = self.listen()
-                if command and command.strip():
-                    self.process_command(command)
-                time.sleep(0.5)
-            else:
-                command = self.listen()
-                index = command.find('барсик')
-                if index != -1:
-                    command = command[index:]
-                    if command.lower() == 'барсик проснись':
-                        self.is_listening = True
-                        self.speak('Я проснулся')
-            # except Exception as e:
-            #     print(print(Fore.RED + str(e) + Style.RESET_ALL))
-            #     continue
+            try:
+                if self.is_listening:
+                    command = self.listen()
+                    if command and command.strip():
+                        self.process_command(command)
+                    time.sleep(0.5)
+                else:
+                    command = self.listen()
+                    index = command.find('барсик')
+                    if index != -1:
+                        command = command[index:]
+                        if command.lower() == 'барсик проснись':
+                            self.is_listening = True
+                            self.speak('Я проснулся')
+            except Exception as e:
+                print(print(Fore.RED + str(e) + Style.RESET_ALL))
+                continue
 
     def start_listening(self):
         if self.is_listening:
@@ -177,16 +173,3 @@ class Voice:
         self.is_listening = True
         self.listening_loop()
         print("Прослушивание запущено")
-
-
-if __name__ == "__main__":
-
-    v = Voice()
-    v.start_listening()
-    print("Ассистент активен. Нажмите Ctrl+C для остановки.")
-
-    while v.is_listening:
-        time.sleep(1)
-
-    v.stop()
-    print("Ассистент завершил работу")

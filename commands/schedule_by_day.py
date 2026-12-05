@@ -1,3 +1,5 @@
+import webbrowser
+
 import pandas as pd
 from datetime import datetime, timedelta
 from sentence_transformers import util
@@ -118,7 +120,7 @@ class ScheduleSearcher:
 
         s = {}
         for _, row in day_lessons.iterrows():
-            s[row["time"].split()[0]] = row['subject']
+            s[row["time"].split()[0]] = [row['subject'], row['zoom']]
         return s
 
     def get_schedule_row(self, day_off_week, now_time):
@@ -126,9 +128,12 @@ class ScheduleSearcher:
         target_min = self.to_minutes(now_time)
         closest_time = min(res.keys(), key=lambda t: abs(self.to_minutes(t) - target_min))
         if str(closest_time) in res:
-            return f'{res[str(closest_time)]} в {self._time_to_words(closest_time)}'
+            print(res)
+            webbrowser.open(res[str(closest_time)][1])
+            return f'{res[str(closest_time)][0]} в {self._time_to_words(closest_time)}'
         return ''
 
     def to_minutes(self, time_str):
         h, m = map(int, time_str.split(':'))
         return h * 60 + m
+

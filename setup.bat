@@ -13,9 +13,9 @@ set PYTHON_VERSION=3.12.14
 set PYTHON_TAG=3.12
 set PYTHON_URL=https://www.python.org/ftp/python/%PYTHON_VERSION%/python-%PYTHON_VERSION%-amd64.exe
 set INSTALLER=%TEMP%\python-%PYTHON_VERSION%-amd64.exe
-set VENV_DIR=venv
+set VENV_DIR=.venv
 set REQUIREMENTS=requirements.txt
-set MAIN_SCRIPT=main.py
+set MAIN_SCRIPT=start.py
 
 REM --- Общая папка моделей ---
 set MODELS_DIR=utils\models
