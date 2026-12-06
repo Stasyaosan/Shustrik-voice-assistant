@@ -12,3 +12,4 @@ geopos.py
 user_data/current_city.json
 user_data/user_links.json
 parsers/schedule.csv
+schedule.csv

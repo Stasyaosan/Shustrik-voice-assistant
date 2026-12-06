@@ -1,114 +1,146 @@
 @echo off
-chcp 65001 > nul
-setlocal enabledelayedexpansion
+chcp 65001 >nul
+setlocal EnableDelayedExpansion
 
 REM ============================================================
-REM  Python 3.12.14 — установка, venv, requirements,
-REM  скачивание Vosk (GitHub) + paraphrase-multilingual-MiniLM-L12-v2
-REM  через зеркало hf-mirror.com, запуск main.py
+REM Python 3.12 — venv, requirements,
+REM выбор онлайн/локальных моделей (.env),
+REM скачивание Vosk (GitHub), Silero TTS (CDN),
+REM paraphrase-multilingual-MiniLM-L12-v2 (hf-mirror.com),
+REM запуск start.py
 REM ============================================================
 
 REM --- Настройки Python ---
-set PYTHON_VERSION=3.12.14
-set PYTHON_TAG=3.12
-set PYTHON_URL=https://www.python.org/ftp/python/%PYTHON_VERSION%/python-%PYTHON_VERSION%-amd64.exe
-set INSTALLER=%TEMP%\python-%PYTHON_VERSION%-amd64.exe
-set VENV_DIR=.venv
-set REQUIREMENTS=requirements.txt
-set MAIN_SCRIPT=start.py
+set "PYTHON_VERSION=3.12"
+set "VENV_DIR=.venv"
+set "REQUIREMENTS=requirements.txt"
+set "MAIN_SCRIPT=start.py"
+set "ENV_FILE=.env"
 
 REM --- Общая папка моделей ---
-set MODELS_DIR=utils\models
+set "MODELS_DIR=utils\models"
 
 REM --- Модель Vosk (GitHub-зеркало) ---
-set VOSK_MODEL=vosk-model-small-ru-0.22
-set VOSK_MODEL_PATH=%MODELS_DIR%\%VOSK_MODEL%
-set VOSK_URL=https://github.com/kercre123/vosk-models/raw/main/%VOSK_MODEL%.zip
-set VOSK_ZIP=%TEMP%\%VOSK_MODEL%.zip
+set "VOSK_MODEL=vosk-model-small-ru-0.22"
+set "VOSK_MODEL_PATH=%MODELS_DIR%\%VOSK_MODEL%"
+set "VOSK_URL=https://github.com"
+set "VOSK_ZIP=%TEMP%\%VOSK_MODEL%.zip"
+
+REM --- Модель Silero TTS (официальный CDN) ---
+set "SILERO_MODEL=v4_ru.pt"
+set "SILERO_DIR=%MODELS_DIR%\silero"
+set "SILERO_URL=https://silero.ai%"
 
 REM --- Модель Sentence-Transformers (HF-зеркало) ---
-set HF_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
-set HF_LOCAL=%MODELS_DIR%\paraphrase-multilingual-MiniLM-L12-v2
-set HF_ENDPOINT=https://hf-mirror.com
-set HF_HUB_DISABLE_SYMLINKS_WARNING=1
+set "HF_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+set "HF_LOCAL=%MODELS_DIR%\paraphrase-multilingual-MiniLM-L12-v2"
+
+set "HF_ENDPOINT=https://hf-mirror.com"
+set "HF_HUB_DISABLE_SYMLINKS_WARNING=1"
 
 echo ============================================
-echo  Шаг 1: Проверка и установка Python %PYTHON_VERSION%
+echo  Шаг 1: Проверка Python %PYTHON_VERSION%
 echo ============================================
-
-py -%PYTHON_TAG% --version >nul 2>&1
-if !ERRORLEVEL! EQU 0 (
-    echo Python %PYTHON_TAG% уже установлен.
-    goto :create_venv
+set "PYTHON_CMD="
+py -%PYTHON_VERSION% --version >nul 2>&1
+if %errorlevel% equ 0 (
+    set "PYTHON_CMD=py -%PYTHON_VERSION%"
+) else (
+    python --version >nul 2>&1
+    if !errorlevel! equ 0 (
+        set "PYTHON_CMD=python"
+    ) else (
+        echo ОШИБКА: Python не найден. Установите Python %PYTHON_VERSION% вручную.
+        pause
+        exit /b 1
+    )
 )
+for /f "delims=" %%v in ('%PYTHON_CMD% --version') do echo Используем: %%v
 
-echo Python %PYTHON_TAG% не найден. Скачиваем установщик...
-echo URL: %PYTHON_URL%
-
-powershell -NoProfile -Command "Invoke-WebRequest -Uri '%PYTHON_URL%' -OutFile '%INSTALLER%'"
-
-if not exist "%INSTALLER%" (
-    echo ОШИБКА: Не удалось скачать установщик.
-    pause
-    exit /b 1
-)
-
-echo Устанавливаем Python (тихий режим)...
-start /wait "" "%INSTALLER%" /quiet InstallAllUsers=1 PrependPath=1 Include_test=0
-
-if !ERRORLEVEL! NEQ 0 (
-    echo ОШИБКА: Установка Python завершилась с кодом !ERRORLEVEL!
-    pause
-    exit /b 1
-)
-
-del /q "%INSTALLER%" 2>nul
-set "PATH=%PATH%;C:\Program Files\Python312;C:\Program Files\Python312\Scripts"
-
-:create_venv
 echo.
 echo ============================================
 echo  Шаг 2: Создание виртуального окружения
 echo ============================================
-
 if exist "%VENV_DIR%\Scripts\activate.bat" (
     echo Виртуальное окружение уже существует.
-    goto :activate_venv
+) else (
+    %PYTHON_CMD% -m venv "%VENV_DIR%"
+    if errorlevel 1 (
+        echo ОШИБКА: Не удалось создать виртуальное окружение.
+        pause
+        exit /b 1
+    )
+    echo venv создан.
 )
 
-python -m venv "%VENV_DIR%"
-if !ERRORLEVEL! NEQ 0 (
-    echo ОШИБКА: Не удалось создать venv.
-    pause
-    exit /b 1
-)
-
-:activate_venv
 echo.
 echo ============================================
 echo  Шаг 3: Активация venv и установка requirements
 echo ============================================
-
 call "%VENV_DIR%\Scripts\activate.bat"
-if !ERRORLEVEL! NEQ 0 (
-    echo ОШИБКА: Не удалось активировать venv.
-    pause
-    exit /b 1
-)
-
 python -m pip install --upgrade pip
 
 if exist "%REQUIREMENTS%" (
     pip install -r "%REQUIREMENTS%"
+    if errorlevel 1 (
+        echo ОШИБКА: Ошибка при установке зависимостей из %REQUIREMENTS%.
+        pause
+        exit /b 1
+    )
 ) else (
-    echo Файл "%REQUIREMENTS%" не найден. Пропускаем.
+    echo Файл %REQUIREMENTS% не найден. Пропускаем.
 )
 
-REM --- Гарантируем наличие huggingface_hub[cli] ---
+echo.
+echo ============================================
+echo  Выбор режима работы моделей
+echo ============================================
+:ask_mode
+set "MODEL_CHOICE="
+set /p "MODEL_CHOICE=Скачать модели локально или использовать онлайн? [1 - Скачать локально / 2 - Использовать онлайн]: "
+
+if /i "%MODEL_CHOICE%"=="1" goto set_local
+if /i "%MODEL_CHOICE%"=="л" goto set_local
+if /i "%MODEL_CHOICE%"=="l" goto set_local
+if /i "%MODEL_CHOICE%"=="d" goto set_local
+if /i "%MODEL_CHOICE%"=="y" goto set_local
+
+if /i "%MODEL_CHOICE%"=="2" goto set_online
+if /i "%MODEL_CHOICE%"=="о" goto set_online
+if /i "%MODEL_CHOICE%"=="o" goto set_online
+if /i "%MODEL_CHOICE%"=="n" goto set_online
+
+echo Неверный ввод. Введите 1 (локально) или 2 (онлайн).
+goto ask_mode
+
+:set_local
+set "ONLINE_VAL=false"
+set "DOWNLOAD_MODELS=1"
+echo Выбрана локальная установка моделей (ONLINE_MODELS=false).
+goto update_env
+
+:set_online
+set "ONLINE_VAL=true"
+set "DOWNLOAD_MODELS=0"
+echo Выбран онлайн-режим (ONLINE_MODELS=true).
+goto update_env
+
+:update_env
+REM Безопасное обновление или добавление ONLINE_MODELS в .env через Python
+python -c "import os, re; p = '%ENV_FILE%'; val = 'ONLINE_MODELS=%ONLINE_VAL%'; content = open(p, 'r', encoding='utf-8').read() if os.path.exists(p) else ''; new_content, count = re.subn(r'^ONLINE_MODELS=.*', val, content, flags=re.M); new_content = new_content if count > 0 else (content.rstrip('\r\n') + ('\n' if content.strip() else '') + val + '\n'); open(p, 'w', encoding='utf-8').write(new_content)"
+echo Параметр ONLINE_MODELS=%ONLINE_VAL% записан в %ENV_FILE%.
+
+if "%DOWNLOAD_MODELS%"=="0" (
+    echo.
+    echo Скачивание локальных моделей пропущено ^(используется онлайн-режим^).
+    goto run_main
+)
+
+REM --- Гарантируем наличие huggingface_hub ---
 pip show huggingface_hub >nul 2>&1
-if !ERRORLEVEL! NEQ 0 (
-    echo Устанавливаем huggingface_hub[cli]...
-    pip install "huggingface_hub[cli]"
+if errorlevel 1 (
+    echo Устанавливаем huggingface_hub...
+    pip install -U huggingface_hub
 )
 
 echo.
@@ -116,120 +148,113 @@ echo ============================================
 echo  Шаг 3.5: Скачивание модели Vosk (GitHub)
 echo  в %MODELS_DIR%
 echo ============================================
+if not exist "%MODELS_DIR%" mkdir "%MODELS_DIR%"
 
-if not exist "%MODELS_DIR%" (
-    echo Создаём папку "%MODELS_DIR%"...
-    mkdir "%MODELS_DIR%" 2>nul
-)
-
-if exist "%VOSK_MODEL_PATH%" (
+if exist "%VOSK_MODEL_PATH%\" (
     echo Модель Vosk уже установлена: %VOSK_MODEL_PATH%
-    goto :download_hf
-)
-
-echo Модель Vosk не найдена. Скачиваем с GitHub-зеркала...
-echo URL: %VOSK_URL%
-
-where curl >nul 2>&1
-if !ERRORLEVEL! NEQ 0 (
-    echo curl не найден. Используем PowerShell...
-    powershell -NoProfile -Command ^
-        "$ProgressPreference='SilentlyContinue';" ^
-        "Invoke-WebRequest -Uri '%VOSK_URL%' -OutFile '%VOSK_ZIP%'"
 ) else (
-    echo Используем curl с докачкой...
-    curl -L --retry 5 --retry-delay 3 ^
-         -C - -o "%VOSK_ZIP%" "%VOSK_URL%"
+    echo Модель Vosk не найдена. Скачиваем с GitHub-зеркала...
+    echo URL: %VOSK_URL%
+    curl -L --retry 5 --retry-delay 3 -C - -o "%VOSK_ZIP%" "%VOSK_URL%"
+    if errorlevel 1 (
+        echo ОШИБКА: не удалось скачать модель Vosk.
+        pause
+        exit /b 1
+    )
+
+    for %%A in ("%VOSK_ZIP%") do set "ZIP_SIZE=%%~zA"
+    if !ZIP_SIZE! lss 1000000 (
+        echo ОШИБКА: файл слишком мал ^(!ZIP_SIZE! байт^).
+        del /f /q "%VOSK_ZIP%" >nul 2>&1
+        pause
+        exit /b 1
+    )
+
+    echo Распаковываем архив в %MODELS_DIR%...
+    python -c "import zipfile; zipfile.ZipFile(r'%VOSK_ZIP%').extractall(r'%MODELS_DIR%')"
+    if not exist "%VOSK_MODEL_PATH%\" (
+        echo ОШИБКА: после распаковки папка %VOSK_MODEL_PATH% не найдена.
+        pause
+        exit /b 1
+    )
+    del /f /q "%VOSK_ZIP%" >nul 2>&1
+    echo Модель Vosk установлена: %VOSK_MODEL_PATH%
 )
 
-if not exist "%VOSK_ZIP%" (
-    echo ОШИБКА: Не удалось скачать модель Vosk.
-    pause
-    exit /b 1
+echo.
+echo ============================================
+echo  Шаг 3.6: Скачивание модели Silero TTS
+echo  в %SILERO_DIR%
+echo ============================================
+if not exist "%SILERO_DIR%" mkdir "%SILERO_DIR%"
+
+if exist "%SILERO_DIR%\%SILERO_MODEL%" (
+    echo Модель Silero уже скачана: %SILERO_DIR%\%SILERO_MODEL%
+) else (
+    echo Скачиваем Silero TTS...
+    echo URL: %SILERO_URL%
+    curl -L --retry 5 --retry-delay 3 -C - -o "%SILERO_DIR%\%SILERO_MODEL%" "%SILERO_URL%"
+    if errorlevel 1 (
+        echo ОШИБКА: не удалось скачать модель Silero.
+        pause
+        exit /b 1
+    )
+
+    for %%A in ("%SILERO_DIR%\%SILERO_MODEL%") do set "SILERO_SIZE=%%~zA"
+    if !SILERO_SIZE! lss 10000000 (
+        echo ОШИБКА: файл слишком мал ^(!SILERO_SIZE! байт^).
+        del /f /q "%SILERO_DIR%\%SILERO_MODEL%" >nul 2>&1
+        pause
+        exit /b 1
+    )
+    echo Модель Silero установлена: %SILERO_DIR%\%SILERO_MODEL%
 )
 
-for %%A in ("%VOSK_ZIP%") do set ZIP_SIZE=%%~zA
-if !ZIP_SIZE! LSS 1000000 (
-    echo ОШИБКА: Файл слишком мал ^(!ZIP_SIZE! байт^).
-    del /q "%VOSK_ZIP%" 2>nul
-    pause
-    exit /b 1
-)
-
-echo Распаковываем архив в "%MODELS_DIR%"...
-powershell -NoProfile -Command "Expand-Archive -Path '%VOSK_ZIP%' -DestinationPath '%MODELS_DIR%' -Force"
-
-if not exist "%VOSK_MODEL_PATH%" (
-    echo ОШИБКА: После распаковки папка "%VOSK_MODEL_PATH%" не найдена.
-    pause
-    exit /b 1
-)
-
-del /q "%VOSK_ZIP%" 2>nul
-echo Модель Vosk установлена: %VOSK_MODEL_PATH%
-
-:download_hf
 echo.
 echo ============================================
 echo  Шаг 3.7: Скачивание paraphrase-multilingual-MiniLM-L12-v2
 echo  через зеркало %HF_ENDPOINT%
 echo ============================================
-
-if not exist "%MODELS_DIR%" mkdir "%MODELS_DIR%" 2>nul
-
 if exist "%HF_LOCAL%\model.safetensors" (
     echo Модель Sentence-Transformers уже скачана: %HF_LOCAL%
-    goto :run_main
+) else (
+    echo Скачиваем модель...
+    echo Repo ID: %HF_MODEL%
+    echo Куда: %HF_LOCAL%
+    hf download "%HF_MODEL%" --local-dir "%HF_LOCAL%"
+    if errorlevel 1 (
+        echo.
+        echo Зеркало %HF_ENDPOINT% не сработало. Пробуем оригинал...
+        set "HF_ENDPOINT=https://huggingface.co"
+        hf download "%HF_MODEL%" --local-dir "%HF_LOCAL%"
+    )
+
+    if not exist "%HF_LOCAL%\model.safetensors" (
+        echo ОШИБКА: model.safetensors не найден. Скачивание не удалось.
+        pause
+        exit /b 1
+    )
+    echo Модель Sentence-Transformers установлена: %HF_LOCAL%
 )
-
-echo Скачиваем модель...
-echo Repo ID: %HF_MODEL%
-echo Куда:    %HF_LOCAL%
-
-huggingface-cli download %HF_MODEL% ^
-    --local-dir "%HF_LOCAL%" ^
-    --local-dir-use-symlinks False ^
-    --resume-download
-
-if !ERRORLEVEL! NEQ 0 (
-    echo.
-    echo Зеркало %HF_ENDPOINT% не сработало. Пробуем оригинал...
-    set HF_ENDPOINT=https://huggingface.co
-    huggingface-cli download %HF_MODEL% ^
-        --local-dir "%HF_LOCAL%" ^
-        --local-dir-use-symlinks False ^
-        --resume-download
-)
-
-if not exist "%HF_LOCAL%\model.safetensors" (
-    echo ОШИБКА: model.safetensors не найден. Скачивание не удалось.
-    pause
-    exit /b 1
-)
-
-echo Модель Sentence-Transformers установлена: %HF_LOCAL%
 
 :run_main
 echo.
 echo ============================================
 echo  Шаг 4: Запуск %MAIN_SCRIPT%
 echo ============================================
-
-REM --- Передаём в main.py переменные для HF ---
-set HF_ENDPOINT=%HF_ENDPOINT%
-set HF_HUB_DISABLE_SYMLINKS_WARNING=1
-
 if exist "%MAIN_SCRIPT%" (
     python "%MAIN_SCRIPT%"
-    set EXIT_CODE=!ERRORLEVEL!
+    set "EXIT_CODE=!errorlevel!"
     echo.
-    if !EXIT_CODE! NEQ 0 (
+    if !EXIT_CODE! neq 0 (
         echo ОШИБКА: %MAIN_SCRIPT% завершился с кодом !EXIT_CODE!
+        pause
+        exit /b !EXIT_CODE!
     ) else (
         echo %MAIN_SCRIPT% успешно выполнен.
     )
 ) else (
-    echo Файл "%MAIN_SCRIPT%" не найден в текущей папке.
+    echo Файл %MAIN_SCRIPT% не найден в текущей папке.
 )
 
 echo.
