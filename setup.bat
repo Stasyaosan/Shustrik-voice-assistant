@@ -13,7 +13,8 @@ REM ============================================================
 REM --- Настройки Python ---
 set "PYTHON_VERSION=3.12"
 set "VENV_DIR=.venv"
-set "REQUIREMENTS=requirements.txt"
+set "REQUIREMENTS_CPU=requirements_cpu.txt"
+set "REQUIREMENTS_CUDA=requirements_cuda.txt"
 set "MAIN_SCRIPT=start.py"
 set "ENV_FILE=.env"
 
@@ -80,7 +81,38 @@ echo ============================================
 call "%VENV_DIR%\Scripts\activate.bat"
 python -m pip install --upgrade pip
 
+REM Проверяем наличие NVIDIA GPU и доступность драйвера через nvidia-smi.
+where nvidia-smi >nul 2>&1
+if errorlevel 1 goto use_cpu_requirements
+nvidia-smi -L >nul 2>&1
+if errorlevel 1 goto use_cpu_requirements
+
+echo Обнаружена NVIDIA GPU, доступная через CUDA.
+:ask_cuda_choice
+set "CUDA_CHOICE="
+set /p "CUDA_CHOICE=Установить зависимости с поддержкой CUDA? [y/n]: "
+if /i "%CUDA_CHOICE%"=="y" goto use_cuda_requirements
+if /i "%CUDA_CHOICE%"=="yes" goto use_cuda_requirements
+if /i "%CUDA_CHOICE%"=="д" goto use_cuda_requirements
+if /i "%CUDA_CHOICE%"=="да" goto use_cuda_requirements
+if /i "%CUDA_CHOICE%"=="n" goto use_cpu_requirements
+if /i "%CUDA_CHOICE%"=="no" goto use_cpu_requirements
+if /i "%CUDA_CHOICE%"=="н" goto use_cpu_requirements
+if /i "%CUDA_CHOICE%"=="нет" goto use_cpu_requirements
+echo Введите y (да) или n (нет).
+goto ask_cuda_choice
+
+:use_cuda_requirements
+set "REQUIREMENTS=%REQUIREMENTS_CUDA%"
+goto install_requirements
+
+:use_cpu_requirements
+set "REQUIREMENTS=%REQUIREMENTS_CPU%"
+echo NVIDIA GPU/CUDA не обнаружена или выбран режим CPU. Используем CPU-зависимости.
+
+:install_requirements
 if exist "%REQUIREMENTS%" (
+    echo Устанавливаем зависимости из %REQUIREMENTS%...
     pip install -r "%REQUIREMENTS%"
     if errorlevel 1 (
         echo ОШИБКА: Ошибка при установке зависимостей из %REQUIREMENTS%.
@@ -88,7 +120,9 @@ if exist "%REQUIREMENTS%" (
         exit /b 1
     )
 ) else (
-    echo Файл %REQUIREMENTS% не найден. Пропускаем.
+    echo ОШИБКА: Файл %REQUIREMENTS% не найден.
+    pause
+    exit /b 1
 )
 
 echo.

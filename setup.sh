@@ -12,7 +12,8 @@ set -e # выход при ошибке
 # --- Настройки Python ---
 PYTHON_VERSION="3.12"
 VENV_DIR=".venv"
-REQUIREMENTS="requirements.txt"
+REQUIREMENTS_CPU="requirements_cpu.txt"
+REQUIREMENTS_CUDA="requirements_cuda.txt"
 MAIN_SCRIPT="start.py"
 ENV_FILE=".env"
 
@@ -71,10 +72,42 @@ echo "============================================"
 source "${VENV_DIR}/bin/activate"
 python -m pip install --upgrade pip
 
+# Проверяем наличие NVIDIA GPU и доступность CUDA через NVIDIA tools.
+USE_CUDA=false
+if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; then
+    echo "Обнаружена NVIDIA GPU, поддерживающая CUDA."
+    while true; do
+        read -r -p "Установить зависимости с поддержкой CUDA? [y/n]: " CUDA_CHOICE
+        case "$CUDA_CHOICE" in
+            [yY]|[yY][eE][sS]|[дД]|[дД][аА])
+                USE_CUDA=true
+                break
+                ;;
+            [nN]|[nN][oO]|[нН]|[нН][еЕ][тТ])
+                USE_CUDA=false
+                break
+                ;;
+            *)
+                echo "Введите y (да) или n (нет)."
+                ;;
+        esac
+    done
+else
+    echo "Совместимая NVIDIA GPU/CUDA не обнаружена. Используем CPU-зависимости."
+fi
+
+if [ "$USE_CUDA" = true ]; then
+    REQUIREMENTS="$REQUIREMENTS_CUDA"
+else
+    REQUIREMENTS="$REQUIREMENTS_CPU"
+fi
+
 if [ -f "$REQUIREMENTS" ]; then
+    echo "Устанавливаем зависимости из ${REQUIREMENTS}..."
     pip install -r "$REQUIREMENTS"
 else
-    echo "Файл ${REQUIREMENTS} не найден. Пропускаем."
+    echo "ОШИБКА: файл ${REQUIREMENTS} не найден."
+    exit 1
 fi
 
 echo
