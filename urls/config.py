@@ -15,5 +15,5 @@ URLS = {
     'transformers_model': project_path / 'utils' / 'models' / 'paraphrase-multilingual-MiniLM-L12-v2',
     'silero_model': project_path / 'utils' / 'models' / 'silero' / 'v4_ru.pt',
     'user_links': project_path / 'user_data' / 'user_links.json',
-    'url_csv_schedule': project_path / 'parsers' / 'schedule.csv'
+    'url_csv_schedule': project_path / 'schedule.csv'
 }

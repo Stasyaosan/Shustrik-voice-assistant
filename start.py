@@ -21,7 +21,7 @@ def run_web():
         venv_python = os.path.join(".venv", "Scripts", "python.exe")
     else:  # Linux / macOS
         venv_python = os.path.join(".venv", "bin", "python")
-    web_run = subprocess.Popen([venv_python, "web/app.py"])
+    web_run = subprocess.Popen([venv_python, "-m", "web.app"])
     web_run.wait()
 
 def run_parser():
